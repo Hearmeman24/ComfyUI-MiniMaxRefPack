@@ -218,7 +218,7 @@
       "properties": {
         "Node name for S&R": "MiniMaxH3ImageReferencePack",
         "cnr_id": "comfyui-minimaxrefpack",
-        "ver": "0.4.0"
+        "ver": "0.4.1"
       },
       "widgets_values": [
         "Turn the scene in <Picture 1> into a rainy night: wet asphalt with reflections, warm street lights. Keep every person and object exactly as they are.",

@@ -90,6 +90,31 @@ def _files_signature(reference_set: refs.ReferenceSet, input_dir: str) -> str:
     return h.hexdigest()
 
 
+
+def _validate_provider_and_model(cls, prompt_provider=endpoint.DEFAULT_PROVIDER, openrouter_model=""):
+    """ComfyUI's VALIDATE_INPUTS hook, shared by both References Manager nodes.
+
+    Naming these two inputs here makes ComfyUI skip its own dropdown check on them, so
+    a model saved in a workflow is only checked when it will actually be used. The
+    OpenRouter list is fetched live and changes underneath saved workflows; with the
+    stock check, a stale model id refused to queue even with prompt_provider none.
+    """
+    if isinstance(prompt_provider, str) and prompt_provider.strip().lower() not in (
+        *endpoint.PROVIDERS, "true", "false"
+    ):
+        return f"prompt_provider '{prompt_provider}' is not one of {list(endpoint.PROVIDERS)}"
+    if endpoint.normalize_provider(prompt_provider) != "openrouter":
+        return True
+    if not isinstance(openrouter_model, str) or not openrouter_model:
+        return True  # linked input, or blank: build() falls back as before
+    models = prompt.available_models()
+    if openrouter_model not in models:
+        return (f"openrouter_model '{openrouter_model}' is not available on OpenRouter as a "
+                f"text+image+audio+video model. Pick one from the dropdown (default "
+                f"{prompt.DEFAULT_MODEL}).")
+    return True
+
+
 class MiniMaxH3ReferencePack:
     """Owns a reference set (images/videos/audio) and fans it out to image_1..9,
     video_1..3, video_audio_1..3, audio_1..3 plus a VLM-written prompt. Wire the 19
@@ -222,6 +247,7 @@ class MiniMaxH3ReferencePack:
     RETURN_NAMES = refs.output_names()
     FUNCTION = "build"
     CATEGORY = "MiniMax H3"
+    VALIDATE_INPUTS = classmethod(_validate_provider_and_model)
 
     @classmethod
     def IS_CHANGED(
@@ -490,6 +516,7 @@ class MiniMaxH3ImageReferencePack:
     RETURN_NAMES = refs.image_output_names()
     FUNCTION = "build"
     CATEGORY = "MiniMax H3"
+    VALIDATE_INPUTS = classmethod(_validate_provider_and_model)
 
     @classmethod
     def IS_CHANGED(
