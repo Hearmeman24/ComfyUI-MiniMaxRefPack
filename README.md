@@ -2,6 +2,8 @@
 
 One node that manages every reference for **MiniMax H3 Reference to Video**, writes the prompt for you, and saves the whole setup to a file you can carry between installs.
 
+For full workflow descriptions and required models, refer to [MiniMax H3 RefMod](https://hearmemanai.com/comfyui-workflows/minimax-h3-refmod/) on hearmemanai.com. The ready-made reference packs are there too: [audio](https://hearmemanai.com/comfyui-workflows/minimax-h3-refmod-audio-pack/), [image](https://hearmemanai.com/comfyui-workflows/minimax-h3-refmod-image-pack/) and [video](https://hearmemanai.com/comfyui-workflows/minimax-h3-refmod-video-pack/). To run it on RunPod with every model preinstalled, use the [MiniMax H3 RunPod template](https://hearmemanai.com/runpod-templates/minimax-h3/).
+
 ![The MiniMax References Manager node, running against a local server](assets/node.png)
 
 ## Features
