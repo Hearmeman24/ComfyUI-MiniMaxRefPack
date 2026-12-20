@@ -1,8 +1,12 @@
-# MiniMax References Manager
+# MiniMax References Manager: MiniMax H3 reference to video in ComfyUI
+
+[![Comfy Registry](https://img.shields.io/badge/Comfy_Registry-comfyui--minimaxrefpack-BFA3FA?style=flat-square)](https://registry.comfy.org/nodes/comfyui-minimaxrefpack) [![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/ZVWVhT43GW)
+
+Install it from **ComfyUI Manager**: search for *MiniMax References Manager*.
 
 One node that manages every reference for **MiniMax H3 Reference to Video**, writes the prompt for you, and saves the whole setup to a file you can carry between installs.
 
-This node is used in these workflows on hearmemanai.com, each with a full description and the models it needs: [MiniMax H3 reference to video · Auto Prompt](https://hearmemanai.com/comfyui-workflows/minimax-h3-reference-to-video-auto-prompt/), the same graph [with upscale](https://hearmemanai.com/comfyui-workflows/minimax-h3-reference-to-video-auto-prompt-upscale/), and [MiniMax H3 Image editing](https://hearmemanai.com/comfyui-workflows/minimax-h3-image-editing/) for the Image References Manager. To run them on Runpod, the [MiniMax H3 Runpod template](https://hearmemanai.com/runpod-templates/minimax-h3/) has this pack installed and downloads the MiniMax H3 models when the pod starts; set `download_minimax_image` to `true` for the image editing workflow.
+This node is used in these workflows on hearmemanai.com, each with a full description and the models it needs: [MiniMax H3 reference to video · Auto Prompt](https://hearmemanai.com/comfyui-workflows/minimax-h3-reference-to-video-auto-prompt/), the same graph [with upscale](https://hearmemanai.com/comfyui-workflows/minimax-h3-reference-to-video-auto-prompt-upscale/), and [MiniMax H3 Image editing](https://hearmemanai.com/comfyui-workflows/minimax-h3-image-editing/) for the Image References Manager. To run them on Runpod, the [MiniMax H3 Runpod template](https://github.com/Hearmeman24/comfyui-minimax) and the [All-in-One template](https://github.com/Hearmeman24/comfyui-aio-template) have this pack installed and downloads the MiniMax H3 models when the pod starts; set `download_minimax_image` to `true` for the image editing workflow.
 
 ![The MiniMax References Manager node, running against a local server](assets/node.png)
 
@@ -131,3 +135,7 @@ The packaged system prompt asks the model to give every label it defines in `sub
 ## Licence
 
 MIT. Free, and public on GitHub. Clone it, fork it, rip the prompt writer out and keep the reference manager, ship it inside something you sell. You do not need an account, and the node never calls home.
+
+---
+
+<p align="center">If this node saves you time, a ⭐ helps other people find it.<br>Questions? Ask on <a href="https://discord.gg/ZVWVhT43GW">my Discord</a>.</p>
