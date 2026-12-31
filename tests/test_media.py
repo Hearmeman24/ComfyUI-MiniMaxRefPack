@@ -70,31 +70,52 @@ def test_zero_or_negative_fps_is_rejected():
 
 
 class _ListFrames:
-    """Fake images tensor: .shape[0] + fancy list-indexing, no torch required."""
+    """Fake images tensor: .shape[0] + fancy list-indexing, no torch required. Each item
+    is its source frame number, so a test can see which frames were decoded."""
 
-    def __init__(self, n):
-        self.shape = (n,)
-        self._items = list(range(n))
+    def __init__(self, source_frames):
+        self._items = list(source_frames)
+        self.shape = (len(self._items),)
 
     def __getitem__(self, idx):
         return [self._items[i] for i in idx]
 
 
-def _fake_video_from_file(images_n, frame_rate, audio=None):
-    class FakeComponents:
-        images = _ListFrames(images_n)
-
-    FakeComponents.frame_rate = frame_rate
-    FakeComponents.audio = audio
+def _fake_decoder(make_images, images_n, frame_rate, audio=None, times=None):
+    """VideoFromFile stand-in with core's window contract: only frames and samples in
+    [start_time, start_time + duration) are decoded, and duration=0 means to the end.
+    `times` overrides the constant-rate frame timestamps."""
+    times = times or [i / frame_rate for i in range(images_n)]
 
     class FakeVideoFromFile:
-        def __init__(self, path):
+        def __init__(self, path, *, start_time=0, duration=0):
             self.path = path
+            self.start_time = start_time
+            self.duration = duration
+
+        def get_duration(self):
+            left = images_n / frame_rate - self.start_time
+            return min(self.duration, left) if self.duration else left
 
         def get_components(self):
-            return FakeComponents()
+            kept = [
+                i for i, t in enumerate(times)
+                if t >= self.start_time
+                and (not self.duration or t < self.start_time + self.duration)
+            ]
+            out = audio
+            if audio is not None and self.duration:
+                sr = audio["sample_rate"]
+                first = int(self.start_time * sr)
+                last = first + int(self.duration * sr)
+                out = {"waveform": audio["waveform"][..., first:last], "sample_rate": sr}
+            return types.SimpleNamespace(images=make_images(kept), frame_rate=frame_rate, audio=out)
 
     return FakeVideoFromFile
+
+
+def _fake_video_from_file(images_n, frame_rate, audio=None):
+    return _fake_decoder(_ListFrames, images_n, frame_rate, audio)
 
 
 def test_load_video_raises_when_resampled_clip_is_too_short(monkeypatch):
@@ -205,6 +226,33 @@ def test_load_video_trim_selects_the_source_window(monkeypatch):
     assert frames[-1] == 155
 
 
+def test_load_video_trim_never_decodes_outside_the_window(monkeypatch):
+    # A 10 minute reference trimmed to 5s used to be decoded whole and cut afterwards,
+    # which ran a 94GB machine out of memory.
+    decoded = []
+
+    def images(kept):
+        decoded.extend(kept)
+        return _ListFrames(kept)
+
+    monkeypatch.setattr(media, "_video_from_file_cls", lambda: _fake_decoder(images, 600 * 24, 24))
+    media.load_video("long.mp4", trim=[300.0, 305.0])
+    assert decoded == list(range(7200, 7320))
+
+
+@pytest.mark.parametrize("trim", [[2.0, 7.0], [30.0, 35.0]])
+def test_load_video_trim_keeps_real_time_on_variable_frame_rate(monkeypatch, trim):
+    # 30fps for 20s, then 5fps for 40s: 800 frames over 60s, a 13.3fps average that fits
+    # neither half. A 5s trim must still come out 5s long, or it drifts from its audio.
+    times = [i / 30 for i in range(600)] + [20 + i / 5 for i in range(200)]
+    monkeypatch.setattr(
+        media, "_video_from_file_cls",
+        lambda: _fake_decoder(_ListFrames, 800, 800 / 60, times=times),
+    )
+    frames, _ = media.load_video("screen.mp4", trim=trim)
+    assert len(frames) == 120
+
+
 def test_load_video_trim_then_resamples_the_span(monkeypatch):
     # 60fps source, [1.0, 3.0) -> 120 source frames -> 48 output frames at 24fps,
     # all drawn from inside the window.
@@ -253,20 +301,9 @@ def test_load_video_trim_slices_the_soundtrack_to_the_same_window(monkeypatch):
 def _fake_video_numpy(n, frame_rate, h, w, audio=None):
     import numpy as np
 
-    class FakeComponents:
-        images = np.zeros((n, h, w, 3), dtype=np.float32)
-
-    FakeComponents.frame_rate = frame_rate
-    FakeComponents.audio = audio
-
-    class FakeVideoFromFile:
-        def __init__(self, path):
-            self.path = path
-
-        def get_components(self):
-            return FakeComponents()
-
-    return FakeVideoFromFile
+    return _fake_decoder(
+        lambda kept: np.zeros((len(kept), h, w, 3), dtype=np.float32), n, frame_rate, audio
+    )
 
 
 def test_load_video_crop_crops_every_frame(monkeypatch):
