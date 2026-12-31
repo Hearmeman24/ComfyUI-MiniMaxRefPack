@@ -12,11 +12,18 @@ PromptError from here would import the module that imports this one.
 The security-relevant part: a `local` endpoint is built only from the base URL the user
 typed. It can never fall back to OpenRouter's host, which is what makes "nothing leaves
 the machine" a property of the code rather than a promise in the README.
+
+`api_base` itself is not trusted either. It is a widget value, so a downloaded workflow or
+a /prompt POST can set it, and this process will connect wherever it says. Only the
+machine ComfyUI runs on is allowed by default; any other server has to be named by
+whoever runs ComfyUI, in ALLOWED_HOSTS_ENV, which no workflow can reach.
 """
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
+from urllib.parse import SplitResult, urlsplit
 
 OPENROUTER_BASE = "https://openrouter.ai/api/v1"
 
@@ -60,23 +67,71 @@ LOCAL_CANDIDATES = (
 # it up would turn the detect route into a scanner: ComfyUI often runs with no auth in
 # front of it, so anyone holding the proxy URL could ask this process to probe arbitrary
 # hosts and read back which ones answered. Refusing to resolve at all closes that, and
-# closes DNS rebinding with it. A user with a server somewhere else still types the URL
-# into api_base by hand; they just do not get to verify it through this route.
-_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "[::1]"})
+# closes DNS rebinding with it. A server somewhere else is allowed by name in
+# ALLOWED_HOSTS_ENV and typed into api_base by hand; this route never probes it.
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+# Comma-separated `host` or `host:port` entries, matched exactly: no wildcards and no
+# subdomains. An environment variable because the point is that it is out of a workflow's
+# reach, which a node input would not be.
+ALLOWED_HOSTS_ENV = "MINIMAX_REFPACK_LLM_HOSTS"
+
+
+def _split_base(url: str) -> SplitResult | None:
+    """The parsed URL, or None if it is not a plain http(s) base URL.
+
+    Refuses what makes a host check meaningless. A backslash or userinfo lets urllib and
+    requests disagree about the host: `http://evil.example\\@127.0.0.1/` reads as
+    127.0.0.1 here and dials evil.example there. A query or fragment swallows the
+    `/chat/completions` we append, which would hand over the whole path.
+    """
+    url = (url or "").strip()
+    if any(c in "\\?#@" or c.isspace() or not c.isprintable() for c in url):
+        return None
+    try:
+        parts = urlsplit(url)
+        parts.port  # noqa: B018 - a property that raises on a bad port
+    except ValueError:
+        return None
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        return None
+    return parts
+
+
+def _is_allowed_by_setting(parts: SplitResult) -> bool:
+    port = parts.port or (443 if parts.scheme == "https" else 80)
+    for entry in os.environ.get(ALLOWED_HOSTS_ENV, "").split(","):
+        try:
+            allowed = urlsplit("//" + entry.strip())
+            if allowed.hostname == parts.hostname and allowed.port in (None, port):
+                return True
+        except ValueError:
+            continue  # a malformed entry allows nothing
+    return False
 
 
 def is_loopback(url: str) -> bool:
     """True when this URL names the machine ComfyUI itself is running on, literally."""
-    from urllib.parse import urlparse
+    parts = _split_base(url)
+    return parts is not None and parts.hostname in _LOOPBACK_HOSTS
 
-    try:
-        parsed = urlparse((url or "").strip())
-    except ValueError:
-        return False
-    if parsed.scheme not in ("http", "https"):
-        return False
-    host = (parsed.hostname or "").strip().lower()
-    return host in _LOOPBACK_HOSTS
+
+def _check_base(base: str) -> None:
+    """Raise ValueError unless this server may be called. The message names `api_base`:
+    nodes.py matches on it to tell a user error from a crash."""
+    parts = _split_base(base)
+    if parts is None:
+        raise ValueError(
+            "api_base must be a plain http:// or https:// address such as "
+            "http://localhost:1234/v1, with no user name, '?' or '#'"
+        )
+    if parts.hostname not in _LOOPBACK_HOSTS and not _is_allowed_by_setting(parts):
+        host = f"[{parts.hostname}]" if ":" in parts.hostname else parts.hostname
+        raise ValueError(
+            f"api_base points at {host}, which is not the machine ComfyUI runs "
+            f"on. If you trust that server, set the environment variable "
+            f"{ALLOWED_HOSTS_ENV}={host} where ComfyUI starts, then restart it"
+        )
 
 
 @dataclass(frozen=True)
@@ -142,6 +197,7 @@ def resolve(provider, api_base: str = "") -> Endpoint:
                 "prompt_provider is 'local' but api_base is empty: give the node the "
                 "base URL of your server, for example http://localhost:1234/v1"
             )
+        _check_base(base)
         return Endpoint(
             provider="local",
             chat_url=f"{base}/chat/completions",

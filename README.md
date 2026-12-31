@@ -47,7 +47,7 @@ No. `prompt_provider` picks who writes the prompt, and two of its three settings
 | `prompt_provider` | What happens | Key |
 | --- | --- | --- |
 | `openrouter` | A hosted multimodal model writes the prompt. Videos go whole, with their sound. | Yes |
-| `local` | Any OpenAI-compatible server on your own machine writes it. Nothing leaves the machine. | No |
+| `local` | Any OpenAI-compatible server on your own machine writes it. Nothing leaves the machine, unless you allow a server elsewhere. | No |
 | `none` | No call at all. Your `direction` text becomes the `prompt` output, word for word. | No |
 
 Whichever you pick, you keep the whole reference manager: the uploads, the previews, the crop and trim editor, the `<Picture 2>` / `<Video 1>` / `<Audio 1>` tags, the portable configs, all 20 outputs wired once.
@@ -62,7 +62,7 @@ Ports it looks at: 1234 (LM Studio), 11434 (Ollama), 8080 (llama.cpp), 8000 (vLL
 
 Nothing found? Start LM Studio's server from its Developer tab, or run `ollama serve`, then hit **Rescan**.
 
-If your server runs somewhere else, or on a port not in that list, fill the three fields yourself:
+If your server is on a port not in that list, fill the three fields yourself:
 
 ```
 prompt_provider  local
@@ -70,7 +70,19 @@ api_base         http://localhost:1234/v1     <- must end in /v1
 local_model_slug google/gemma-3-4b
 ```
 
-The scan is loopback-only by design. ComfyUI is often reachable by anyone holding its URL, so a scanner that would probe arbitrary hosts on request is not something this node should hand out. A remote server is typed in by hand instead.
+### A server on another machine
+
+Since 0.4.3, `api_base` only accepts the machine ComfyUI runs on (`localhost`, `127.0.0.1` or `[::1]`) unless you allow more. A workflow can set `api_base`, so without this, one you downloaded could send your references to any server or reach services on your network.
+
+To use a server elsewhere, such as another PC, a Docker host or Windows from WSL, list its host in `MINIMAX_REFPACK_LLM_HOSTS` where ComfyUI starts, then restart ComfyUI:
+
+```bash
+export MINIMAX_REFPACK_LLM_HOSTS="192.168.1.50:1234,host.docker.internal"
+```
+
+Separate entries with commas. Each one is matched exactly, so there are no wildcards. Add `:port` to allow only that port. On RunPod, set it as an environment variable on the pod. Then type the URL into `api_base`; the **Local LLM** scan only ever looks at the machine ComfyUI runs on.
+
+If the server answers with a redirect, the node doesn't follow it. Use the address it redirects to.
 
 Note `localhost` means the machine **ComfyUI** runs on, not the machine your browser is on. If ComfyUI is in Docker or on a pod, its localhost is not your laptop, and the scan will tell you so by finding nothing.
 
@@ -110,7 +122,7 @@ On `prompt_provider: local` the environment is never read. Only a key typed into
 | `reasoning_effort` | `none` / `low` / `medium` / `high`, default `medium`. Passed to OpenRouter, dropped for models that don't reason. |
 | `width` / `height` / `length_seconds` | Told to the model so it composes for the real frame and keeps its cut timestamps inside the real duration. `0` leaves one unspecified. These do not set the output size, `Empty MiniMax H3 AV Latent` does. |
 | `prompt_provider` | `openrouter` / `local` / `none`. See above. Replaces the old `use_openrouter` checkbox; workflows saved before 0.3.2 migrate automatically. |
-| `api_base` | Base URL of your OpenAI-compatible server, used only when `prompt_provider` is `local`. Must end in `/v1`. |
+| `api_base` | Base URL of your OpenAI-compatible server, used only when `prompt_provider` is `local`. Must end in `/v1`. A server on another machine has to be [allowed first](#a-server-on-another-machine). |
 | `openrouter_model` | The model that writes your prompt on `openrouter`. Ignored on every other provider. |
 | `local_model_slug` | The model id your own server reports, used only on `local`. Ignored on every other provider. The **Local LLM** button fills it in. |
 | `system_prompt` | The full instructions the model is given, editable in the settings modal and saved with the workflow. Blank uses the packaged default. Rewrite it if you want prompts in your own style. |

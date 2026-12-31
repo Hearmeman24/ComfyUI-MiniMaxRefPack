@@ -39,6 +39,28 @@ class ReferenceError(ValueError):
     """A reference set that MiniMax could not accept."""
 
 
+def input_path(input_dir: str, name: str) -> str:
+    """`name` inside the ComfyUI input directory, or ReferenceError if it points outside.
+
+    Every reference path goes through here. `file` comes out of `references_json`, a plain
+    widget value, so a downloaded workflow or a /prompt POST can put `../` or an absolute
+    path in it - and the file is not only decoded but can be sent to an LLM server.
+
+    Decided on the name, not on where a symlink leads: the input directory is itself a
+    symlink on the RunPod templates, and a link inside it was put there by the user.
+    """
+    base = os.path.abspath(input_dir)
+    parts = name.replace("\\", "/").split("/")
+    if parts[0] and ".." not in parts and "\0" not in name and not os.path.isabs(name):
+        target = os.path.abspath(os.path.join(base, name))
+        try:
+            if target != base and os.path.commonpath((base, target)) == base:
+                return target
+        except ValueError:  # Windows: a different drive
+            pass
+    raise ReferenceError(f"reference file must be inside the ComfyUI input directory: {name!r}")
+
+
 def validate_crop(crop: Any) -> list[float]:
     """[x, y, w, h] as FRACTIONS of the source frame -> validated float list.
 
@@ -221,11 +243,11 @@ class ReferenceSet:
                 )
 
     def missing_files(self, input_dir: str) -> list[str]:
-        """Filenames that do not resolve under the ComfyUI input directory, in set order."""
+        """Filenames that do not resolve under the ComfyUI input directory, in set order.
+        Raises ReferenceError for one that points outside it."""
         missing = []
         for r in self.references:
-            path = os.path.join(input_dir, r.file)
-            if not os.path.isfile(path):
+            if not os.path.isfile(input_path(input_dir, r.file)):
                 missing.append(r.file)
         return missing
 

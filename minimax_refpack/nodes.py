@@ -81,11 +81,10 @@ def _files_signature(reference_set: refs.ReferenceSet, input_dir: str) -> str:
     """
     h = hashlib.sha256()
     for r in reference_set.references:
-        path = os.path.join(input_dir, r.file)
         try:
-            st = os.stat(path)
+            st = os.stat(refs.input_path(input_dir, r.file))
             h.update(f"{r.file}:{st.st_mtime_ns}:{st.st_size}".encode("utf-8"))
-        except OSError:
+        except (OSError, refs.ReferenceError):  # build() is where a bad path is reported
             h.update(f"{r.file}:missing".encode("utf-8"))
     return h.hexdigest()
 
@@ -198,7 +197,9 @@ class MiniMaxH3ReferencePack:
                     "tooltip": "Only used when prompt_provider is 'local'. The base URL of "
                                "an OpenAI-compatible server, ending in /v1. Ollama: "
                                "http://localhost:11434/v1 \u00b7 LM Studio: "
-                               "http://localhost:1234/v1",
+                               "http://localhost:1234/v1. A server on another machine "
+                               f"must be listed in {endpoint.ALLOWED_HOSTS_ENV} where "
+                               "ComfyUI starts.",
                 }),
                 "local_model_slug": ("STRING", {
                     "default": "",
@@ -317,7 +318,7 @@ class MiniMaxH3ReferencePack:
 
         outputs = refs.empty_outputs()
         for tagged in reference_set.assign_tags():
-            path = os.path.join(input_dir, tagged.file)
+            path = refs.input_path(input_dir, tagged.file)
             logs.log(
                 "reference", kind=tagged.kind, slot=tagged.slot, tag=tagged.tag,
                 file=tagged.file, crop=tagged.ref.crop, trim=tagged.ref.trim,
@@ -581,7 +582,7 @@ class MiniMaxH3ImageReferencePack:
             logs.log("reference", kind=t.kind, slot=t.slot, tag=t.tag, file=t.file,
                      crop=t.ref.crop, edit_target=t.slot == 1)
             outputs[t.slot - 1] = media.load_image(
-                os.path.join(input_dir, t.file), crop=t.ref.crop, max_edge=max_reference_edge
+                refs.input_path(input_dir, t.file), crop=t.ref.crop, max_edge=max_reference_edge
             )
 
         def describe(t):

@@ -387,7 +387,7 @@ def test_no_reference_auto_resolves_standard_without_a_classifier_call(monkeypat
     call happens, and it is the write, not the classifier."""
     calls = []
 
-    def counting_post(url, headers=None, json=None, timeout=None):  # noqa: A002
+    def counting_post(url, headers=None, json=None, timeout=None, allow_redirects=True):  # noqa: A002
         calls.append(json.get("model"))
         return FakeResponse(200, {"choices": [{"message": {"content": "p"}}]})
 
@@ -513,7 +513,7 @@ def test_no_target_format_when_nothing_is_specified(monkeypatch, tmp_path):
 def test_write_prompt_threads_target_format_into_the_payload(monkeypatch, tmp_path):
     captured = {}
 
-    def fake_post(url, headers=None, json=None, timeout=None):
+    def fake_post(url, headers=None, json=None, timeout=None, allow_redirects=True):
         captured["json"] = json
         return FakeResponse(200, {"choices": [{"message": {"content": "ok"}}]})
 
@@ -662,7 +662,7 @@ def test_write_prompt_returns_stripped_completion(monkeypatch, tmp_path):
 def test_write_prompt_sends_bearer_header(monkeypatch, tmp_path):
     captured = {}
 
-    def fake_post(url, headers=None, json=None, timeout=None):
+    def fake_post(url, headers=None, json=None, timeout=None, allow_redirects=True):
         captured["url"] = url
         captured["headers"] = headers
         captured["timeout"] = timeout
@@ -719,7 +719,7 @@ def test_write_prompt_malformed_body_is_a_prompt_error(monkeypatch, tmp_path):
 def test_write_prompt_reads_system_prompt_at_call_time(monkeypatch, tmp_path):
     captured = {}
 
-    def fake_post(url, headers=None, json=None, timeout=None):
+    def fake_post(url, headers=None, json=None, timeout=None, allow_redirects=True):
         captured["json"] = json
         return FakeResponse(200, {"choices": [{"message": {"content": "ok"}}]})
 
@@ -738,7 +738,7 @@ def test_write_prompt_reads_system_prompt_at_call_time(monkeypatch, tmp_path):
 def test_write_prompt_uses_a_supplied_system_prompt_verbatim(monkeypatch, tmp_path):
     captured = {}
 
-    def fake_post(url, headers=None, json=None, timeout=None):
+    def fake_post(url, headers=None, json=None, timeout=None, allow_redirects=True):
         captured["json"] = json
         return FakeResponse(200, {"choices": [{"message": {"content": "ok"}}]})
 
@@ -758,7 +758,7 @@ def test_write_prompt_uses_a_supplied_system_prompt_verbatim(monkeypatch, tmp_pa
 def test_write_prompt_blank_system_prompt_falls_back_to_packaged_file(monkeypatch, tmp_path, blank):
     captured = {}
 
-    def fake_post(url, headers=None, json=None, timeout=None):
+    def fake_post(url, headers=None, json=None, timeout=None, allow_redirects=True):
         captured["json"] = json
         return FakeResponse(200, {"choices": [{"message": {"content": "ok"}}]})
 
@@ -778,7 +778,7 @@ def test_write_prompt_fallback_still_reads_the_file_at_call_time(monkeypatch, tm
     with an explicit blank system_prompt argument rather than the default omission."""
     captured = []
 
-    def fake_post(url, headers=None, json=None, timeout=None):
+    def fake_post(url, headers=None, json=None, timeout=None, allow_redirects=True):
         captured.append(json["messages"][0]["content"])
         return FakeResponse(200, {"choices": [{"message": {"content": "ok"}}]})
 
@@ -813,7 +813,7 @@ def test_write_prompt_fallback_still_reads_the_file_at_call_time(monkeypatch, tm
 def _capture_payload(monkeypatch):
     captured = {}
 
-    def fake_post(url, headers=None, json=None, timeout=None):  # noqa: A002
+    def fake_post(url, headers=None, json=None, timeout=None, allow_redirects=True):  # noqa: A002
         captured["payload"] = json
         return FakeResponse(200, {"choices": [{"message": {"content": "p"}}]})
 
@@ -929,7 +929,7 @@ def test_explicit_job_type_never_calls_the_classifier(monkeypatch, tmp_path):
     calls = []
     real_post = prompt.requests.post
 
-    def counting_post(url, headers=None, json=None, timeout=None):  # noqa: A002
+    def counting_post(url, headers=None, json=None, timeout=None, allow_redirects=True):  # noqa: A002
         calls.append(json.get("model"))
         return FakeResponse(200, {"choices": [{"message": {"content": "p"}}]})
 

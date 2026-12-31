@@ -2735,7 +2735,8 @@ function openLocalServerModal(node, anchorBtn) {
             hint.textContent =
                 "No OpenAI-compatible server answered on this machine. Start LM Studio " +
                 "(Developer tab), or `ollama serve`, then Rescan. If your server runs " +
-                "somewhere else, type its URL into api_base by hand.";
+                "on another machine, add its host to MINIMAX_REFPACK_LLM_HOSTS where ComfyUI " +
+                "starts, restart, and type its URL into api_base.";
             return;
         }
         hint.textContent = modeOf(node).localHint;

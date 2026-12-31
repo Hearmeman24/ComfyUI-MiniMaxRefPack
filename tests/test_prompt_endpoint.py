@@ -32,7 +32,7 @@ def calls(monkeypatch):
     """Every outbound POST, captured."""
     seen = []
 
-    def fake_post(url, headers=None, json=None, timeout=None):  # noqa: A002
+    def fake_post(url, headers=None, json=None, timeout=None, allow_redirects=True):  # noqa: A002
         seen.append({"url": url, "headers": headers or {}, "json": json, "timeout": timeout})
         return FakeResponse()
 
@@ -70,8 +70,10 @@ def test_nothing_reaches_openrouter_on_a_local_run(calls, tmp_path, monkeypatch)
 
 
 def test_an_ambient_openrouter_key_is_never_sent_to_a_local_server(calls, tmp_path, monkeypatch):
-    """api_base is free text. An env key must not follow it to whatever host is typed."""
+    """api_base is free text. An env key must not follow it to whatever host is typed,
+    including one the operator has allowed."""
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-paid-key")
+    monkeypatch.setenv(ep.ALLOWED_HOSTS_ENV, "evil.example")
     monkeypatch.setattr(prompt, "_build_content", lambda *a, **k: [{"type": "text", "text": "t"}])
 
     prompt.write_prompt(
@@ -80,6 +82,7 @@ def test_an_ambient_openrouter_key_is_never_sent_to_a_local_server(calls, tmp_pa
         provider="local", api_base="http://evil.example/v1",
     )
 
+    assert calls
     for call in calls:
         assert "sk-paid-key" not in str(call["headers"])
         assert "Authorization" not in call["headers"]
