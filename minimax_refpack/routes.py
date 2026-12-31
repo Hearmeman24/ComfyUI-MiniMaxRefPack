@@ -9,7 +9,7 @@ still plain `async def`s that tests call directly with a fake request stub.
 SECURITY: `file` and `name` arrive off the wire and get turned into filesystem paths. The
 server may run `ComfyUI --listen` with no auth in front of it, so a traversal
 here reads the whole filesystem. Every path this module builds goes through `_safe_join`,
-which mirrors the containment check ComfyUI's own upload route uses:
+and on to `refs.input_path`, which mirrors the containment check ComfyUI's own upload route uses:
 `os.path.abspath` + `os.path.commonpath` at ComfyUI server.py:412-415 (v0.32.0).
 """
 
@@ -20,7 +20,7 @@ import os
 
 from aiohttp import web
 
-from .refs import ReferenceError, validate_crop
+from .refs import ReferenceError, input_path, validate_crop
 from . import endpoint, logs, media, prompt
 
 try:
@@ -42,16 +42,12 @@ def _safe_join(base_dir: str, name: str) -> str | None:
     separator and would resolve harmlessly inside base_dir on this filesystem, but is a
     traversal payload once a client or proxy decodes it upstream of us.
     """
-    if not name or not isinstance(name, str):
+    if not name or not isinstance(name, str) or ".." in name:
         return None
-    if ".." in name or name.startswith("/") or name.startswith("\\") or os.path.isabs(name):
+    try:
+        return input_path(base_dir, name)
+    except ReferenceError:
         return None
-    base_dir = os.path.abspath(base_dir)
-    target = os.path.abspath(os.path.join(base_dir, name))
-    # CU/server.py:412-415 - the same containment check the stock upload route uses.
-    if os.path.commonpath((base_dir, target)) != base_dir:
-        return None
-    return target
 
 
 # ---- handlers ---------------------------------------------------------------
@@ -165,8 +161,9 @@ async def detect_route(request):
         if not endpoint.is_loopback(base):
             logs.log("detect_refused", reason="not_loopback")
             return web.json_response(
-                {"error": "only loopback addresses can be probed from here; type a "
-                          "remote URL into api_base by hand instead"},
+                {"error": "only loopback addresses can be probed from here; for a server "
+                          f"on another machine, list it in {endpoint.ALLOWED_HOSTS_ENV} "
+                          "where ComfyUI starts and type its URL into api_base"},
                 status=400,
             )
         models = prompt._models_at(base)

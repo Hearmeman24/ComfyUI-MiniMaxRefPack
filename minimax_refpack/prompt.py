@@ -23,6 +23,7 @@ from PIL import Image
 
 from . import endpoint as _endpoint
 from . import logs, media
+from .refs import input_path
 
 # Kept as a module-level default so every function that takes an Endpoint can be called
 # without one and behave exactly as it did before this module knew endpoints existed.
@@ -176,7 +177,7 @@ def _models_at(base: str, timeout: float = _DETECT_TIMEOUT) -> list[str] | None:
     reported as [], which is why the check is `is None` at the call site.
     """
     try:
-        resp = requests.get(f"{base.rstrip('/')}/models", timeout=timeout)
+        resp = requests.get(f"{base.rstrip('/')}/models", timeout=timeout, allow_redirects=False)
         if resp.status_code != 200:
             return None
         data = resp.json().get("data")
@@ -419,6 +420,7 @@ def classify_mode(*, direction: str, references, api_key: str, model: str = "", 
                 ],
             },
             timeout=ep.classify_timeout,
+            allow_redirects=ep.is_openrouter,
         )
         if resp.status_code != 200:
             return "standard"
@@ -508,7 +510,7 @@ def _build_content(
     parts: list[dict] = []
 
     for t in tagged:
-        path = os.path.join(input_dir, t.file)
+        path = input_path(input_dir, t.file)
         label = t.tag if t.audio_tag is None else f"{t.tag} {t.audio_tag}"
         # Image edit only: <Picture 1> is the picture being edited, not one reference
         # among equals, and the writer has to know which one before it can describe a
@@ -887,6 +889,8 @@ def _post_chat(key, payload, ep=None):
             headers=_auth_header(key),
             json=payload,
             timeout=ep.chat_timeout,
+            # endpoint.py vetted the address typed, not wherever that server points next.
+            allow_redirects=ep.is_openrouter,
         )
     except requests.Timeout:
         # Named separately because it is the failure a local user will actually hit, and
