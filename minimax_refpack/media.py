@@ -126,8 +126,7 @@ def load_image(path: str, crop=None, max_edge: int = 0):
 def load_audio(path: str, trim=None) -> dict:
     """{"waveform": [1, C, L], "sample_rate": int} - CU/comfy_extras/nodes_audio.py:333
     returns (waveform, sample_rate); the AUDIO socket shape wraps it with a batch dim
-    (:380-381). `trim` = [start, end] seconds, sliced exactly the way a video's
-    soundtrack is (_slice_audio)."""
+    (:380-381). `trim` = [start, end] seconds (_slice_audio)."""
     import os
 
     with logs.timed("load_audio", file=os.path.basename(path), trim=trim) as fields:
@@ -146,10 +145,10 @@ def load_video(path: str, target_fps: int = 24, crop=None, trim=None):
     `.audio` is already built as {"waveform","sample_rate"} (video_types.py:445-448),
     the same shape core AUDIO sockets use, so it's passed through unchanged.
 
-    `trim` = [start, end] seconds. Cut on SOURCE frames first - a source frame is kept
-    when its timestamp i/src_fps lands in [start, end) - then the usual resample runs
-    on that span, so the output preserves the span's real duration. The soundtrack is
-    sliced to the SAME window or it would drift out of sync with its frames.
+    `trim` = [start, end] seconds, handed to the decoder rather than cut afterwards: a
+    decoded frame is float32, so a whole 10 minute 1080p clip is hundreds of GB of RAM
+    however short the trim. Core seeks to the in-point, stops at the out-point and
+    windows the soundtrack to match; the usual resample then runs on that span.
 
     `crop` = [x, y, w, h] fractions, applied to the resampled frames (_crop_box).
 
@@ -166,37 +165,39 @@ def load_video(path: str, target_fps: int = 24, crop=None, trim=None):
 def _decode_video(path, target_fps, crop, trim, fields):
     """The body of load_video. Split out only so the timing/logging wrapper above stays
     a plain `with` block instead of wrapping 30 lines."""
-    components = _video_from_file_cls()(path).get_components()
+    window = {}
+    if trim is not None:
+        start, end = trim
+        window = {"start_time": start, "duration": end - start}
+    video = _video_from_file_cls()(path, **window)
+    components = video.get_components()
     frames = components.images
     n_src = frames.shape[0]
     src_fps = float(components.frame_rate)
+    if trim is not None and n_src:
+        # frame_rate is the whole file's average. In a variable-frame-rate file (screen
+        # recordings, some phones) the window can hold far more or fewer frames than that,
+        # and resampling by the average would change its length against the soundtrack.
+        # A constant-rate window is always within 2 frames, so it keeps the exact rate.
+        span = video.get_duration()
+        if span > 0 and abs(n_src - span * src_fps) > 2:
+            src_fps = n_src / span
     audio = components.audio
     fields["src_frames"] = n_src
     fields["fps"] = src_fps
 
-    first = 0
-    n_sel = n_src
-    if trim is not None:
-        start, end = trim
-        # The 1e-9 keeps a frame that lands exactly on a boundary from flipping sides
-        # over float noise (e.g. end=2.0 at 24fps must exclude frame 48, include 47).
-        first = max(0, math.ceil(start * src_fps - 1e-9))
-        n_sel = max(0, min(n_src, math.ceil(end * src_fps - 1e-9)) - first)
-
-    indices = resample_indices(n_sel, src_fps, target_fps)
+    indices = resample_indices(n_src, src_fps, target_fps)
     if len(indices) < 5:
         duration = (n_src / src_fps) if src_fps else 0.0
-        window = f" trimmed to {trim[0]:.2f}-{trim[1]:.2f}s" if trim is not None else ""
+        trimmed = f" trimmed to {trim[0]:.2f}-{trim[1]:.2f}s" if trim is not None else ""
         raise ValueError(
-            f"reference video {path!r}{window} has only {len(indices)} frame(s) at {target_fps}fps "
-            f"(source: {n_src} frames, {duration:.2f}s) - MiniMax H3 needs at least 5"
+            f"reference video {path!r}{trimmed} has only {len(indices)} frame(s) at {target_fps}fps "
+            f"(decoded: {n_src} frames, {duration:.2f}s) - MiniMax H3 needs at least 5"
         )
-    out = frames[[first + i for i in indices]]
+    out = frames[indices]
     if crop is not None:
         left, top, right, bottom = _crop_box(crop, out.shape[2], out.shape[1])
         out = out[:, top:bottom, left:right, :]
-    if trim is not None and audio is not None:
-        audio = _slice_audio(audio, trim)
     fields["frames"] = len(indices)
     fields["audio"] = audio is not None
     return out, audio
